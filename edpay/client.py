@@ -78,7 +78,7 @@ class EDPayClient:
         req_headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "EDPay-Python-SDK/1.6.3",
+            "User-Agent": "EDPay-Python-SDK/1.6.4",
         }
         if authenticated:
             req_headers["X-EDPay-Public-Key"] = self.public_key

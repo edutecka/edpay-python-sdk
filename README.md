@@ -80,6 +80,25 @@ checkout = client.payments.public_checkout(
 
 `private_checkout` submits a method from your backend. `public_checkout` returns an opaque token for hosted checkout. `link_checkout` returns a shareable token for this same payment. `list_checkouts(payment_id)` lists private executions, public/link executions, and sessions where no method was submitted; each execution keeps its originating checkout mode. `retrieve(payment_id)` fetches status from the API; use verified webhooks for asynchronous updates.
 
+## EDPay Wallet in hosted checkout
+
+EDPay Wallet is selected in hosted or invoice checkout; it is not a `private_checkout` method and must not be sent to `payments.create`. Create the parent payment and hosted token on your server, then start a wallet challenge with the opaque token. The public buyer routes below include an idempotency key and omit both partner-key headers. Keep the SDK and partner keys on your server; never bundle this client into browser or mobile-app code.
+
+```python
+challenge = client.public.create_checkout_wallet_challenge(
+    checkout["data"]["token"],
+    "device_approval",
+    idempotency_key="ORDER-10492-WALLET-CHALLENGE",
+)
+challenge_data = challenge.get("data", challenge)
+challenge_id = challenge_data["challenge_id"]
+
+# For an issued invoice link, use create_invoice_wallet_challenge(link_id, mode, ...).
+# For panel-code authorization, use "panel_code" and pass account_number="12345678".
+```
+
+The API derives amount and currency from the checkout; callers cannot set them in a challenge request. The `challenge_id` is an opaque reference. A separately authenticated EDPay payer session is required to approve `device_approval`; the partner SDK does not create or approve that human session. For `panel_code`, use `confirm_wallet_challenge_code(challenge_id, eight_digit_code, idempotency_key=...)` and do not log the code.
+
 ### Synchronous PIN confirmation
 
 For a method that uses a PIN prompt (currently M-Pesa and e-Mola), the provider's 60-second PIN window starts only after the Master dispatches the charge. The API's 80-second `private-checkout` deadline starts when it receives the request, so validation, queueing, and dispatch latency already consume that time. Other gateway methods can use different authorization flows and timings. The API returns HTTP `200` with a terminal attempt or `202` if the result is still pending, processing, or unknown when the deadline expires. The SDK transport timeout defaults to 90 seconds; keep a custom timeout above 80 seconds. If the caller disconnects, durable processing continues; configured webhook endpoints receive the event when the payment result is confirmed. You can also query `GET /v1/payments/{id}` and `GET /v1/payments/{id}/checkouts`. Do not resubmit while the attempt is pending or unknown.
@@ -100,6 +119,9 @@ Each row tells you what the call does and when to use it. Partner calls use the 
 | Payments | `payments.list` | `GET /v1/payments` | Lists account payments for reconciliation or history. |
 | Hosted checkout | `payments.get_checkout` | `GET /v1/payments/checkouts/{token}` | Loads the buyer-facing hosted or link checkout with its opaque token. |
 | Hosted checkout | `payments.submit_checkout_payment` | `POST /v1/payments/checkouts/{token}/payment` | Submits the buyer-selected method and required method fields with an idempotency key. |
+| Hosted checkout | `public.create_checkout_wallet_challenge` | `POST /v1/payments/checkouts/{token}/edpay-wallet/challenge` | Starts a buyer-scoped EDPay Wallet challenge with an idempotency key; sends no partner authentication. |
+| Invoice checkout | `public.create_invoice_wallet_challenge` | `POST /v1/invoices/checkouts/{link_id}/edpay-wallet/challenge` | Starts a wallet challenge for an issued invoice checkout link; sends no partner authentication. |
+| Hosted checkout | `public.confirm_wallet_challenge_code` | `POST /v1/payments/edpay-wallet/confirm-code` | Submits the payer's 8-digit panel code with an idempotency key; do not log the code. |
 | Hosted checkout | `payments.retrieve_checkout_payment` | `GET /v1/payments/checkouts/{token}/payment` | Reads the parent payment status without exposing its ID to the buyer. |
 | Hosted checkout | `payments.frame_policy` | `GET /v1/payments/checkouts/{token}/frame-policy` | Checks whether the hosted checkout can be embedded. |
 | Customers | `customers.create` | `POST /v1/customers` | Creates a customer record for the authenticated account. Save customer details before associating them with payments or invoices. |

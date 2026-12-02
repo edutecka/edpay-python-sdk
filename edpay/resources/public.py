@@ -1,4 +1,5 @@
-from typing import Any, Optional, TypedDict
+from typing import Any, Dict, Optional, TypedDict
+from urllib.parse import quote
 
 
 class EDPayPaymentMethodPricing(TypedDict, total=False):
@@ -44,3 +45,55 @@ class PublicResource:
 
     def list_payment_methods(self) -> EDPayPaymentMethodsEnvelope:
         return self._client.request("GET", "/v1/public/payment-methods", authenticated=False)
+
+    def create_checkout_wallet_challenge(
+        self,
+        checkout_token: str,
+        authorization_mode: str,
+        *,
+        idempotency_key: str,
+        account_number: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Start buyer-scoped EDPay Wallet authorization for a payment checkout."""
+        payload: Dict[str, Any] = {"authorization_mode": authorization_mode}
+        if account_number is not None:
+            payload["account_number"] = account_number
+        return self._client.request(
+            "POST",
+            f"/v1/payments/checkouts/{quote(checkout_token, safe='')}/edpay-wallet/challenge",
+            json_data=payload,
+            authenticated=False,
+            idempotency_key=idempotency_key,
+        )
+
+    def create_invoice_wallet_challenge(
+        self,
+        invoice_link_id: str,
+        authorization_mode: str,
+        *,
+        idempotency_key: str,
+        account_number: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Start buyer-scoped EDPay Wallet authorization for an invoice link."""
+        payload: Dict[str, Any] = {"authorization_mode": authorization_mode}
+        if account_number is not None:
+            payload["account_number"] = account_number
+        return self._client.request(
+            "POST",
+            f"/v1/invoices/checkouts/{quote(invoice_link_id, safe='')}/edpay-wallet/challenge",
+            json_data=payload,
+            authenticated=False,
+            idempotency_key=idempotency_key,
+        )
+
+    def confirm_wallet_challenge_code(
+        self, challenge_id: str, confirmation_code: str, *, idempotency_key: str
+    ) -> Dict[str, Any]:
+        """Submit an 8-digit panel code without partner API-key authentication."""
+        return self._client.request(
+            "POST",
+            "/v1/payments/edpay-wallet/confirm-code",
+            json_data={"challenge_id": challenge_id, "confirmation_code": confirmation_code},
+            authenticated=False,
+            idempotency_key=idempotency_key,
+        )

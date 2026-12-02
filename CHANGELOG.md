@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4
+
+- Add buyer-scoped EDPay Wallet challenge and code-confirmation methods for payment and invoice checkouts.
+- Keep partner credentials off public wallet authorization requests and require idempotency keys.
+- No breaking API changes.
+
 ## 1.6.3
 
 - Add backward-compatible types for the public payment-method catalog, including `logo_url` and unavailable provider pricing.
