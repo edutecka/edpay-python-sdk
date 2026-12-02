@@ -15,7 +15,7 @@ EDPayPaymentStatus = Literal["pending", "processing", "unknown", "succeeded", "f
 
 
 class EDPayWebhookPaymentData(TypedDict, total=False):
-    """Sanitized payment data delivered in a payment webhook event."""
+    """Sanitized payment data; incoming payments have zero platform fee and gross net."""
     object: Literal["payment"]
     id: str
     reference: str

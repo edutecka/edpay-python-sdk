@@ -12,7 +12,7 @@ Python client for sending server-to-server requests to the EDPay API.
 Install the SDK:
 
 ```bash
-python -m pip install "edpay==1.6.2"
+python -m pip install "edpay==1.6.3"
 ```
 
 ## Create a payment
@@ -53,6 +53,8 @@ Populate a payment-method selector from the public catalog and use the active ca
 catalog = client.public.list_payment_methods()
 available_methods = [method for method in catalog["data"]["payment_methods"] if method["enabled"]]
 ```
+
+Each method includes `logo_url` and a `pricing` object. When `pricing.available` is false, provider tariff fields such as `percentage_bps`, `fixed_fee_minor`, and `currency_code` are null. This provider pricing is separate from the platform fee; incoming payments have zero platform fee and their receiver net equals the gross amount.
 
 ## Choose a checkout mode for one payment
 
@@ -126,7 +128,7 @@ Each row tells you what the call does and when to use it. Partner calls use the 
 | Webhooks | `webhooks.list_deliveries` | `GET /v1/webhooks/deliveries` | Lists delivery attempts and their summary states. Monitor failed, pending, or completed event deliveries. |
 | Webhooks | `webhooks.retrieve_delivery` | `GET /v1/webhooks/deliveries/{id}` | Reads one delivery's status and attempt metadata. Inspect one delivery before deciding whether to retry it. |
 | Webhooks | `webhooks.retry_delivery` | `POST /v1/webhooks/deliveries/{id}/retry` | Queues a retry for an eligible failed delivery. Retry after fixing the receiver; the endpoint must be active. |
-| Public catalog and optional support chat | `public.list_payment_methods` | `GET /v1/public/payment-methods` | Returns active payment methods and their public requirements without partner keys. Build a method selector and validate the selected method's required fields. |
+| Public catalog and optional support chat | `public.list_payment_methods` | `GET /v1/public/payment-methods` | Returns active methods without partner keys. `logo_url` is the hosted logo URL; `pricing.available` is false with null tariff values until approved provider pricing is published. |
 | Contact helpers | `normalize_phone_number` | `Local helper` | Removes display punctuation and returns the phone value in the configured national or international form. Prepare a phone value before validating or sending it to a method that requires one. |
 | Contact helpers | `format_phone_number` | `Local helper` | Formats a valid phone number for display; it does not change the API payload automatically. Show a readable phone number in a form or confirmation screen. |
 | Contact helpers | `add_country_prefix` | `Local helper` | Adds the configured country calling code to a national number. An integration needs the international form, such as 258 plus national digits. |

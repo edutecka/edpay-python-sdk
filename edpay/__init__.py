@@ -2,6 +2,12 @@
 
 from edpay.client import EDPayClient
 from edpay.exceptions import EDPayException, SignatureVerificationException
+from edpay.resources.public import (
+    EDPayPaymentMethod,
+    EDPayPaymentMethodPricing,
+    EDPayPaymentMethodsData,
+    EDPayPaymentMethodsEnvelope,
+)
 from edpay.webhooks import verify_webhook_signature
 from edpay.contacts import (
     add_country_prefix,
@@ -11,9 +17,14 @@ from edpay.contacts import (
     remove_country_prefix,
     validate_phone_number,
 )
-from edpay.webhooks import EDPayWebhookEvent, EDPayWebhookEventType, EDPayWebhookPaymentData, EDPayPaymentStatus
+from edpay.webhooks import (
+    EDPayWebhookEvent,
+    EDPayWebhookEventType,
+    EDPayWebhookPaymentData,
+    EDPayPaymentStatus,
+)
 
-__version__ = "1.6.2"
+__version__ = "1.6.3"
 __all__ = [
     "EDPayClient",
     "EDPayException",
@@ -29,4 +40,8 @@ __all__ = [
     "EDPayWebhookEventType",
     "EDPayWebhookPaymentData",
     "EDPayPaymentStatus",
+    "EDPayPaymentMethod",
+    "EDPayPaymentMethodPricing",
+    "EDPayPaymentMethodsData",
+    "EDPayPaymentMethodsEnvelope",
 ]

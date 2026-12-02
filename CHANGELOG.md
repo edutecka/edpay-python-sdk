@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.3
+
+- Add backward-compatible types for the public payment-method catalog, including `logo_url` and unavailable provider pricing.
+- Clarify that incoming payment webhooks report zero platform fee and gross receiver net.
+- No breaking API changes.
+
 ## 1.6.2
 
 - Align SDK documentation with the API's private-checkout wait: the provider's 60-second PIN window starts after Master dispatch; the API deadline is 80 seconds from the request, and the SDK transport default is 90 seconds.
