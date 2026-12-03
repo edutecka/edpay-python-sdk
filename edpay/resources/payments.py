@@ -1,5 +1,10 @@
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 from urllib.parse import quote
+from edpay.wallet_types import (
+    EDPayWalletChallengeCancellationResponse,
+    EDPayWalletChallengeResponse,
+    EDPayWalletPaymentCreateResponse,
+)
 
 
 class PaymentsResource:
@@ -8,7 +13,7 @@ class PaymentsResource:
 
     def create(self, amount_minor: int, currency: str, customer_id: Optional[str] = None,
                reference: Optional[str] = None, description: Optional[str] = None,
-               *, idempotency_key: str) -> Dict[str, Any]:
+               *, idempotency_key: str) -> EDPayWalletPaymentCreateResponse:
         """Create the payment parent. Choose a checkout mode afterwards."""
         payload: Dict[str, Any] = {"amount_minor": amount_minor, "currency": currency}
         if customer_id is not None: payload["customer_id"] = customer_id
@@ -17,11 +22,24 @@ class PaymentsResource:
         return self._client.request("POST", "/v1/payments", json_data=payload, idempotency_key=idempotency_key)
 
     def private_checkout(self, payment_id: str, method: str, phone: Optional[str] = None,
-                         channel: Optional[Dict[str, Any]] = None, *, idempotency_key: str) -> Dict[str, Any]:
+                         channel: Optional[Dict[str, Any]] = None, *, account_number: Optional[str] = None,
+                         authorization_mode: Optional[Literal["device_approval", "email_code"]] = None,
+                         idempotency_key: str) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"method": method}
         if phone is not None: payload["phone"] = phone
         if channel is not None: payload["channel"] = channel
+        if account_number is not None: payload["account_number"] = account_number
+        if authorization_mode is not None: payload["authorization_mode"] = authorization_mode
         return self._client.request("POST", f"/v1/payments/{quote(payment_id, safe='')}/private-checkout", json_data=payload, idempotency_key=idempotency_key)
+
+    def cancel_edpay_wallet_challenge(self, payment_id: str, challenge_id: str, generation: int,
+                                      *, idempotency_key: str) -> EDPayWalletChallengeCancellationResponse:
+        """Cancel an active wallet challenge without cancelling or duplicating the payment."""
+        return self._client.request("DELETE", f"/v1/payments/{quote(payment_id, safe='')}/edpay-wallet-challenges/{quote(challenge_id, safe='')}", json_data={"generation": generation}, idempotency_key=idempotency_key)
+
+    def get_edpay_wallet_challenge(self, payment_id: str, challenge_id: str) -> EDPayWalletChallengeResponse:
+        """Read challenge status and current generation after a reload or retry."""
+        return self._client.request("GET", f"/v1/payments/{quote(payment_id, safe='')}/edpay-wallet-challenges/{quote(challenge_id, safe='')}")
 
     def public_checkout(self, payment_id: str, embed_origin: Optional[str] = None,
                         *, idempotency_key: str) -> Dict[str, Any]:

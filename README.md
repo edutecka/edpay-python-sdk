@@ -12,7 +12,7 @@ Python client for sending server-to-server requests to the EDPay API.
 Install the SDK:
 
 ```bash
-python -m pip install "edpay==1.6.3"
+python -m pip install "edpay==1.6.6"
 ```
 
 ## Create a payment
@@ -80,24 +80,35 @@ checkout = client.payments.public_checkout(
 
 `private_checkout` submits a method from your backend. `public_checkout` returns an opaque token for hosted checkout. `link_checkout` returns a shareable token for this same payment. `list_checkouts(payment_id)` lists private executions, public/link executions, and sessions where no method was submitted; each execution keeps its originating checkout mode. `retrieve(payment_id)` fetches status from the API; use verified webhooks for asynchronous updates.
 
-## EDPay Wallet in hosted checkout
+## EDPay Wallet checkout options
 
-EDPay Wallet is selected in hosted or invoice checkout; it is not a `private_checkout` method and must not be sent to `payments.create`. Create the parent payment and hosted token on your server, then start a wallet challenge with the opaque token. The public buyer routes below include an idempotency key and omit both partner-key headers. Keep the SDK and partner keys on your server; never bundle this client into browser or mobile-app code.
+EDPay Wallet is available in hosted checkout and through the partner payment flow. `payments.create` remains the normal payment registration call; when EDPay Wallet is enabled, its response includes the initial `data.edpay_wallet` challenge and QR JSON. Do not make a separate QR request or open a checkout link just to obtain the QR. For account or email confirmation, start the selected operation with `private_checkout` on that same payment.
 
 ```python
-challenge = client.public.create_checkout_wallet_challenge(
-    checkout["data"]["token"],
-    "device_approval",
-    idempotency_key="ORDER-10492-WALLET-CHALLENGE",
+payment = client.payments.create(
+    50000, "MZN", reference="ORDER-10492", idempotency_key="ORDER-10492-CREATE"
 )
-challenge_data = challenge.get("data", challenge)
-challenge_id = challenge_data["challenge_id"]
+wallet = payment["data"].get("edpay_wallet")  # Present when wallet is active.
+qr_payload = wallet.get("qr") if wallet else None  # Complete JSON for your QR image library.
 
-# For an issued invoice link, use create_invoice_wallet_challenge(link_id, mode, ...).
-# For panel-code authorization, use "panel_code" and pass account_number="12345678".
+account_attempt = client.payments.private_checkout(
+    payment["data"]["id"], "edpay_wallet", account_number="12345678",
+    authorization_mode="device_approval", idempotency_key="ORDER-10492-WALLET-ACCOUNT-1"
+)
+# The QR challenge is created by `payments.create` and returned at `data.edpay_wallet.qr`; use it directly without a second request.
+# For email_code, show the code field as soon as the buyer selects email, then
+# relay the entered code on your server with client.public.confirm_wallet_challenge_code(...).
 ```
 
-The API derives amount and currency from the checkout; callers cannot set them in a challenge request. The `challenge_id` is an opaque reference. A separately authenticated EDPay payer session is required to approve `device_approval`; the partner SDK does not create or approve that human session. For `panel_code`, use `confirm_wallet_challenge_code(challenge_id, eight_digit_code, idempotency_key=...)` and do not log the code.
+The API derives amount and currency from the payment. The `challenge_id` is an opaque reference. A separately authenticated EDPay payer session is required for account confirmation; the partner SDK does not create or approve that human session. For email code entry, use `confirm_wallet_challenge_code(challenge_id, generation, code, idempotency_key=...)` from your server and do not log the code.
+
+### Custom interface, retries, and cancellation
+
+Offer `Confirmar na conta EDPay` and `Confirmar por email` before the buyer pays. Selecting an option starts the wallet operation on the existing payment. When the buyer chooses email, show the code field immediately and make one `private_checkout` request to start delivery; do not send a request for each keypress. For QR, use the JSON payload in `payment["data"]["edpay_wallet"]["qr"]` or the wallet result returned by `private_checkout` and render it with your QR library. The payload is exactly `{"type":"edpay-wallet-payment","version":1,"challenge_id":"..."}` and contains no image, URL, link, amount, currency, or secret; EDPay and this SDK do not generate a QR image. Creating or scanning the QR does not authorize or settle the payment.
+
+For email confirmation, the API sends a one-time code to a verified account email without returning the address or code. Submit the buyer-entered code over HTTPS to your backend, then call `client.public.confirm_wallet_challenge_code(challenge_id, generation, code, idempotency_key=...)` there. Do not persist, log, or expose the code to third parties. Keep partner credentials on the server. Account confirmation must always be completed in EDPay and does not depend on whether the payer configured 2FA.
+
+Use the response's `expires_at` and `expires_in_seconds` for the timer. While it is active, don't repeat the same confirmation request. A deliberate new EDPay option or a retry after failure/expiry uses a fresh idempotency key; the API replaces the prior EDPay challenge on the same payment without creating another payment. Do not retry an external gateway attempt while it is pending or unknown; wait and reconcile its status first to avoid duplicate charges. To cancel an active EDPay challenge when the payer closes the confirmation UI, call `cancel_edpay_wallet_challenge(payment_id, challenge_id, generation, idempotency_key=...)`. Cancellation can race with approval, so read final payment status before changing the order. The cancellation endpoint returns a terminal challenge state. A pending state, QR scan, or code delivery is not settlement. Use `payments.retrieve` or a verified payment webhook to confirm status. For M-Pesa and e-Mola, custom server-side checkout continues to use `private_checkout` with method-specific fields.
 
 ### Synchronous PIN confirmation
 
@@ -109,8 +120,10 @@ Each row tells you what the call does and when to use it. Partner calls use the 
 
 | Resource | Function | Endpoint | What it does / when to use it |
 |---|---|---|---|
-| Payments | `payments.create` | `POST /v1/payments` | Creates the parent payment only. Save its ID and reference, then choose a checkout mode. |
-| Payments | `payments.private_checkout` | `POST /v1/payments/{id}/private-checkout` | Submits a selected method from your server for the existing payment. Use when your backend controls the interface. |
+| Payments | `payments.create` | `POST /v1/payments` | Registers the parent payment. When EDPay Wallet is active, the response includes `data.edpay_wallet` and its QR JSON. |
+| Payments | `payments.private_checkout` | `POST /v1/payments/{id}/private-checkout` | Starts a method on the existing payment. For EDPay Wallet, omit `account_number` for QR or provide an account number and choose device/email confirmation. |
+| Payments | `getEdpayWalletChallenge` | `GET /v1/payments/{id}/edpay-wallet-challenges/{challenge_id}` | Reads challenge/payment status and the current generation for recovery after a reload. |
+| Payments | `payments.cancel_edpay_wallet_challenge` | `DELETE /v1/payments/{id}/edpay-wallet-challenges/{challenge_id}` with `{generation}` from the active challenge response | Cancels an active wallet challenge when the payer closes the confirmation UI; it does not cancel the parent payment. |
 | Payments | `payments.public_checkout` | `POST /v1/payments/{id}/public-checkout` | Creates an opaque token for EDPay-hosted checkout on the existing payment. |
 | Payments | `payments.link_checkout` | `POST /v1/payments/{id}/link-checkout` | Creates a shareable buyer token for the existing payment; it does not create another payment. |
 | Payments | `payments.list_checkouts` | `GET /v1/payments/{id}/checkouts` | Lists executions with their checkout mode and sessions where no method was submitted. |
@@ -121,7 +134,7 @@ Each row tells you what the call does and when to use it. Partner calls use the 
 | Hosted checkout | `payments.submit_checkout_payment` | `POST /v1/payments/checkouts/{token}/payment` | Submits the buyer-selected method and required method fields with an idempotency key. |
 | Hosted checkout | `public.create_checkout_wallet_challenge` | `POST /v1/payments/checkouts/{token}/edpay-wallet/challenge` | Starts a buyer-scoped EDPay Wallet challenge with an idempotency key; sends no partner authentication. |
 | Invoice checkout | `public.create_invoice_wallet_challenge` | `POST /v1/invoices/checkouts/{link_id}/edpay-wallet/challenge` | Starts a wallet challenge for an issued invoice checkout link; sends no partner authentication. |
-| Hosted checkout | `public.confirm_wallet_challenge_code` | `POST /v1/payments/edpay-wallet/confirm-code` | Submits the payer's 8-digit panel code with an idempotency key; do not log the code. |
+| Buyer confirmation | `public.confirm_wallet_challenge_code` | `POST /v1/payments/edpay-wallet/confirm-code` | Submits a one-time email code with the current challenge generation and idempotency key; this public endpoint omits partner authentication. Do not expose or log the code. |
 | Hosted checkout | `payments.retrieve_checkout_payment` | `GET /v1/payments/checkouts/{token}/payment` | Reads the parent payment status without exposing its ID to the buyer. |
 | Hosted checkout | `payments.frame_policy` | `GET /v1/payments/checkouts/{token}/frame-policy` | Checks whether the hosted checkout can be embedded. |
 | Customers | `customers.create` | `POST /v1/customers` | Creates a customer record for the authenticated account. Save customer details before associating them with payments or invoices. |

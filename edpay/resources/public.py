@@ -1,5 +1,6 @@
 from typing import Any, Dict, Optional, TypedDict
 from urllib.parse import quote
+from edpay.wallet_types import EDPayWalletChallengeCodeConfirmationResponse
 
 
 class EDPayPaymentMethodPricing(TypedDict, total=False):
@@ -87,13 +88,13 @@ class PublicResource:
         )
 
     def confirm_wallet_challenge_code(
-        self, challenge_id: str, confirmation_code: str, *, idempotency_key: str
-    ) -> Dict[str, Any]:
+        self, challenge_id: str, generation: int, confirmation_code: str, *, idempotency_key: str
+    ) -> EDPayWalletChallengeCodeConfirmationResponse:
         """Submit an 8-digit panel code without partner API-key authentication."""
         return self._client.request(
             "POST",
             "/v1/payments/edpay-wallet/confirm-code",
-            json_data={"challenge_id": challenge_id, "confirmation_code": confirmation_code},
+            json_data={"challenge_id": challenge_id, "generation": generation, "confirmation_code": confirmation_code},
             authenticated=False,
             idempotency_key=idempotency_key,
         )

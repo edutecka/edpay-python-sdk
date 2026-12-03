@@ -23,8 +23,17 @@ from edpay.webhooks import (
     EDPayWebhookPaymentData,
     EDPayPaymentStatus,
 )
+from edpay.wallet_types import (
+    EDPayWalletChallenge,
+    EDPayWalletChallengeCancellation,
+    EDPayWalletChallengeCancellationResponse,
+    EDPayWalletChallengeCodeConfirmationResponse,
+    EDPayWalletChallengeResponse,
+    EDPayWalletPaymentCreateResponse,
+    EDPayWalletQrMetadata,
+)
 
-__version__ = "1.6.3"
+__version__ = "1.6.6"
 __all__ = [
     "EDPayClient",
     "EDPayException",
@@ -44,4 +53,11 @@ __all__ = [
     "EDPayPaymentMethodPricing",
     "EDPayPaymentMethodsData",
     "EDPayPaymentMethodsEnvelope",
+    "EDPayWalletChallenge",
+    "EDPayWalletChallengeCancellation",
+    "EDPayWalletChallengeCancellationResponse",
+    "EDPayWalletChallengeCodeConfirmationResponse",
+    "EDPayWalletChallengeResponse",
+    "EDPayWalletPaymentCreateResponse",
+    "EDPayWalletQrMetadata",
 ]

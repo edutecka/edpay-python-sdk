@@ -5,9 +5,66 @@ import time
 from edpay.webhooks import verify_webhook_signature
 from edpay.exceptions import EDPayException
 from edpay.resources.public import PublicResource
+from edpay.resources.payments import PaymentsResource
 
 
 class TestEDPay(unittest.TestCase):
+    def test_private_checkout_starts_wallet_flows_and_can_cancel_with_generation(self):
+        class FakeClient:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, *args, **kwargs):
+                self.calls.append((args, kwargs))
+                if args[1] == "/v1/payments":
+                    return {"data": {"id": "pay_123", "edpay_wallet": {
+                        "challenge_id": "wpc_123",
+                        "qr": {"type": "edpay-wallet-payment", "version": 1, "challenge_id": "wpc_123"},
+                        "expires_at": "2030-01-01T00:00:00Z", "expires_in_seconds": 600,
+                    }}}
+                return {"data": {"challenge_id": "wpc_123", "expires_at": "2030-01-01T00:00:00Z", "expires_in_seconds": 600}}
+
+        client = FakeClient()
+        payments = PaymentsResource(client)
+        created = payments.create(
+            50000, "MZN", reference="ORDER-10492", idempotency_key="ORDER-10492-CREATE"
+        )
+        self.assertEqual(created["data"]["edpay_wallet"]["qr"]["type"], "edpay-wallet-payment")
+        payments.private_checkout("pay_123", "edpay_wallet", idempotency_key="wallet-qr-1")
+        payments.private_checkout(
+            "pay_123", "edpay_wallet", account_number="12345678",
+            authorization_mode="device_approval", idempotency_key="wallet-account-1"
+        )
+        payments.private_checkout(
+            "pay_123", "edpay_wallet", account_number="12345678",
+            authorization_mode="email_code", idempotency_key="wallet-email-1"
+        )
+        payments.get_edpay_wallet_challenge("pay_123", "wpc_123")
+        payments.cancel_edpay_wallet_challenge("pay_123", "wpc_123", 2, idempotency_key="wallet-cancel-1")
+
+        self.assertEqual(client.calls, [
+            (("POST", "/v1/payments"), {
+                "json_data": {"amount_minor": 50000, "currency": "MZN", "reference": "ORDER-10492"},
+                "idempotency_key": "ORDER-10492-CREATE",
+            }),
+            (("POST", "/v1/payments/pay_123/private-checkout"), {
+                "json_data": {"method": "edpay_wallet"},
+                "idempotency_key": "wallet-qr-1",
+            }),
+            (("POST", "/v1/payments/pay_123/private-checkout"), {
+                "json_data": {"method": "edpay_wallet", "account_number": "12345678", "authorization_mode": "device_approval"},
+                "idempotency_key": "wallet-account-1",
+            }),
+            (("POST", "/v1/payments/pay_123/private-checkout"), {
+                "json_data": {"method": "edpay_wallet", "account_number": "12345678", "authorization_mode": "email_code"},
+                "idempotency_key": "wallet-email-1",
+            }),
+            (("GET", "/v1/payments/pay_123/edpay-wallet-challenges/wpc_123"), {}),
+            (("DELETE", "/v1/payments/pay_123/edpay-wallet-challenges/wpc_123"), {
+                "json_data": {"generation": 2}, "idempotency_key": "wallet-cancel-1",
+            }),
+        ])
+
     def test_webhook_signature_verification(self):
         payload = b'{"event":"payment.succeeded","data":{"id":"pay_123"}}'
         secret = "whsec_test_secret_key"
@@ -44,7 +101,7 @@ class TestEDPay(unittest.TestCase):
             account_number="12345678",
         )
         resource.confirm_wallet_challenge_code(
-            "wpc_123", "12345678", idempotency_key="wallet-confirm-1"
+            "wpc_123", 2, "12345678", idempotency_key="wallet-confirm-1"
         )
 
         self.assertEqual(
@@ -61,7 +118,7 @@ class TestEDPay(unittest.TestCase):
                     "idempotency_key": "wallet-invoice-1",
                 }),
                 (("POST", "/v1/payments/edpay-wallet/confirm-code"), {
-                    "json_data": {"challenge_id": "wpc_123", "confirmation_code": "12345678"},
+                    "json_data": {"challenge_id": "wpc_123", "generation": 2, "confirmation_code": "12345678"},
                     "authenticated": False,
                     "idempotency_key": "wallet-confirm-1",
                 }),
