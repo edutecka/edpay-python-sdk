@@ -13,7 +13,7 @@ class EDPayWalletChallenge(TypedDict, total=False):
     challenge_id: str
     payment_id: str
     generation: int
-    authorization_mode: Literal["device_approval", "email_code"]
+    authorization_mode: Literal["totp_code", "email_code"]
     status: str
     payment_status: str
     expires_at: str

@@ -33,7 +33,7 @@ class TestEDPay(unittest.TestCase):
         payments.private_checkout("pay_123", "edpay_wallet", idempotency_key="wallet-qr-1")
         payments.private_checkout(
             "pay_123", "edpay_wallet", account_number="12345678",
-            authorization_mode="device_approval", idempotency_key="wallet-account-1"
+            authorization_mode="email_code", idempotency_key="wallet-account-1"
         )
         payments.private_checkout(
             "pay_123", "edpay_wallet", account_number="12345678",
@@ -52,7 +52,7 @@ class TestEDPay(unittest.TestCase):
                 "idempotency_key": "wallet-qr-1",
             }),
             (("POST", "/v1/payments/pay_123/private-checkout"), {
-                "json_data": {"method": "edpay_wallet", "account_number": "12345678", "authorization_mode": "device_approval"},
+                "json_data": {"method": "edpay_wallet", "account_number": "12345678", "authorization_mode": "email_code"},
                 "idempotency_key": "wallet-account-1",
             }),
             (("POST", "/v1/payments/pay_123/private-checkout"), {
@@ -89,14 +89,24 @@ class TestEDPay(unittest.TestCase):
         client = FakeClient()
         resource = PublicResource(client)
 
+        with self.assertRaises(ValueError):
+            resource.create_checkout_wallet_challenge(
+                "a" * 64, "email_code", idempotency_key="wallet-email-no-account"
+            )
+        with self.assertRaises(ValueError):
+            resource.create_invoice_wallet_challenge(
+                "plink_" + "b" * 32, "totp_code", idempotency_key="wallet-qr-with-account",
+                account_number="12345678",
+            )
+
         resource.create_checkout_wallet_challenge(
             "a" * 64,
-            "device_approval",
+            "totp_code",
             idempotency_key="wallet-checkout-1",
         )
         resource.create_invoice_wallet_challenge(
             "plink_" + "b" * 32,
-            "panel_code",
+            "email_code",
             idempotency_key="wallet-invoice-1",
             account_number="12345678",
         )
@@ -108,12 +118,12 @@ class TestEDPay(unittest.TestCase):
             client.calls,
             [
                 (("POST", f"/v1/payments/checkouts/{'a' * 64}/edpay-wallet/challenge"), {
-                    "json_data": {"authorization_mode": "device_approval"},
+                    "json_data": {"authorization_mode": "totp_code"},
                     "authenticated": False,
                     "idempotency_key": "wallet-checkout-1",
                 }),
                 (("POST", f"/v1/invoices/checkouts/plink_{'b' * 32}/edpay-wallet/challenge"), {
-                    "json_data": {"authorization_mode": "panel_code", "account_number": "12345678"},
+                    "json_data": {"authorization_mode": "email_code", "account_number": "12345678"},
                     "authenticated": False,
                     "idempotency_key": "wallet-invoice-1",
                 }),

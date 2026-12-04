@@ -12,7 +12,7 @@ Python client for sending server-to-server requests to the EDPay API.
 Install the SDK:
 
 ```bash
-python -m pip install "edpay==1.6.7"
+python -m pip install "edpay==1.6.8"
 ```
 
 ## Create a payment
@@ -80,9 +80,11 @@ checkout = client.payments.public_checkout(
 
 `private_checkout` submits a method from your backend. `public_checkout` returns an opaque token for hosted checkout. `link_checkout` returns a shareable token for this same payment. `list_checkouts(payment_id)` lists private executions, public/link executions, and sessions where no method was submitted; each execution keeps its originating checkout mode. `retrieve(payment_id)` fetches status from the API; use verified webhooks for asynchronous updates.
 
+Custom integrations that assumed account authorization could complete without a buyer code must update that flow. Account-number payments now require an eight-digit email code sent without disclosing the verified email address. QR payments require a scan in an authenticated EDPay session and a six-digit TOTP when configured, otherwise an eight-digit email code. Include the current `generation` in confirmations and cancellations; retries and status checks must use the active challenge generation.
+
 ## EDPay Wallet checkout options
 
-EDPay Wallet is available in hosted checkout and through the partner payment flow. `payments.create` remains the normal payment registration call; when EDPay Wallet is enabled, its response includes the initial `data.edpay_wallet` challenge and QR JSON. Do not make a separate QR request or open a checkout link just to obtain the QR. For account or email confirmation, start the selected operation with `private_checkout` on that same payment.
+EDPay Wallet is available in hosted checkout and through the partner payment flow. `payments.create` remains the normal payment registration call; when EDPay Wallet is enabled, its response includes the initial `data.edpay_wallet` challenge and QR JSON. Do not make a separate QR request or open a checkout link just to obtain the QR. For account-number confirmation, start one `private_checkout` request with `authorization_mode="email_code"`; EDPay sends an eight-digit code to the verified account email without revealing the address. QR confirmation requires the payer to scan in an authenticated EDPay session and enter a six-digit TOTP when configured, otherwise an eight-digit email code.
 
 ```python
 payment = client.payments.create(
@@ -93,14 +95,14 @@ qr_payload = wallet.get("qr") if wallet else None  # Complete JSON for your QR i
 
 account_attempt = client.payments.private_checkout(
     payment["data"]["id"], "edpay_wallet", account_number="12345678",
-    authorization_mode="device_approval", idempotency_key="ORDER-10492-WALLET-ACCOUNT-1"
+    authorization_mode="email_code", idempotency_key="ORDER-10492-WALLET-ACCOUNT-1"
 )
 # The QR challenge is created by `payments.create` and returned at `data.edpay_wallet.qr`; use it directly without a second request.
 # For email_code, show the code field as soon as the buyer selects email, then
 # relay the entered code on your server with client.public.confirm_wallet_challenge_code(...).
 ```
 
-The API derives amount and currency from the payment. The `challenge_id` is an opaque reference. A separately authenticated EDPay payer session is required for account confirmation; the partner SDK does not create or approve that human session. For email code entry, use `confirm_wallet_challenge_code(challenge_id, generation, code, idempotency_key=...)` from your server and do not log the code.
+The API derives amount and currency from the payment. The `challenge_id` is an opaque reference. Account-number confirmation uses an eight-digit email code sent to the verified account email without disclosing the address. QR confirmation requires an authenticated EDPay payer session and a six-digit TOTP when configured, otherwise an eight-digit email code. For email code entry, use `confirm_wallet_challenge_code(challenge_id, generation, code, idempotency_key=...)` from your server and do not log the code.
 
 ### Custom interface, retries, and cancellation
 
@@ -121,7 +123,7 @@ Each row tells you what the call does and when to use it. Partner calls use the 
 | Resource | Function | Endpoint | What it does / when to use it |
 |---|---|---|---|
 | Payments | `payments.create` | `POST /v1/payments` | Registers the parent payment. When EDPay Wallet is active, the response includes `data.edpay_wallet` and its QR JSON. |
-| Payments | `payments.private_checkout` | `POST /v1/payments/{id}/private-checkout` | Starts a method on the existing payment. For EDPay Wallet, omit `account_number` for QR or provide an account number and choose device/email confirmation. |
+| Payments | `payments.private_checkout` | `POST /v1/payments/{id}/private-checkout` | Starts a method on the existing payment. For EDPay Wallet, omit `account_number` for QR or provide an account number and choose email-code confirmation for account-number payments or TOTP/email-code confirmation after QR scan. |
 | Payments | `getEdpayWalletChallenge` | `GET /v1/payments/{id}/edpay-wallet-challenges/{challenge_id}` | Reads challenge/payment status and the current generation for recovery after a reload. |
 | Payments | `payments.cancel_edpay_wallet_challenge` | `DELETE /v1/payments/{id}/edpay-wallet-challenges/{challenge_id}` with `{generation}` from the active challenge response | Cancels an active wallet challenge when the payer closes the confirmation UI; it does not cancel the parent payment. |
 | Payments | `payments.public_checkout` | `POST /v1/payments/{id}/public-checkout` | Creates an opaque token for EDPay-hosted checkout on the existing payment. |

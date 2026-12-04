@@ -23,9 +23,11 @@ class PaymentsResource:
 
     def private_checkout(self, payment_id: str, method: str, phone: Optional[str] = None,
                          channel: Optional[Dict[str, Any]] = None, *, account_number: Optional[str] = None,
-                         authorization_mode: Optional[Literal["device_approval", "email_code"]] = None,
+                         authorization_mode: Optional[Literal["email_code", "totp_code"]] = None,
                          idempotency_key: str) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"method": method}
+        if method == "edpay_wallet" and account_number is not None and authorization_mode != "email_code":
+            raise ValueError("EDPay Wallet account-number confirmation requires email_code.")
         if phone is not None: payload["phone"] = phone
         if channel is not None: payload["channel"] = channel
         if account_number is not None: payload["account_number"] = account_number

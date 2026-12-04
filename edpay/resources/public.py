@@ -59,6 +59,7 @@ class PublicResource:
         account_number: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Start buyer-scoped EDPay Wallet authorization for a payment checkout."""
+        self._validate_wallet_challenge(authorization_mode, account_number)
         payload: Dict[str, Any] = {"authorization_mode": authorization_mode}
         if account_number is not None:
             payload["account_number"] = account_number
@@ -79,6 +80,7 @@ class PublicResource:
         account_number: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Start buyer-scoped EDPay Wallet authorization for an invoice link."""
+        self._validate_wallet_challenge(authorization_mode, account_number)
         payload: Dict[str, Any] = {"authorization_mode": authorization_mode}
         if account_number is not None:
             payload["account_number"] = account_number
@@ -89,6 +91,13 @@ class PublicResource:
             authenticated=False,
             idempotency_key=idempotency_key,
         )
+
+    @staticmethod
+    def _validate_wallet_challenge(authorization_mode: str, account_number: Optional[str]) -> None:
+        if authorization_mode == "email_code" and account_number is None:
+            raise ValueError("Email-code confirmation requires an EDPay account number.")
+        if authorization_mode == "totp_code" and account_number is not None:
+            raise ValueError("QR confirmation must omit the account number.")
 
     def cancel_checkout_wallet_challenge(
         self, checkout_token: str, challenge_id: str, generation: int, *, idempotency_key: str

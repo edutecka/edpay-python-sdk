@@ -33,7 +33,7 @@ from edpay.wallet_types import (
     EDPayWalletQrMetadata,
 )
 
-__version__ = "1.6.7"
+__version__ = "1.6.8"
 __all__ = [
     "EDPayClient",
     "EDPayException",
