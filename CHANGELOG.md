@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.7
+
+- Add public cancellation methods for EDPay Wallet challenges in hosted payment and invoice checkouts.
+
 ## 1.6.6
 
 - Add challenge status lookup and require the current generation when confirming an EDPay Wallet email code.

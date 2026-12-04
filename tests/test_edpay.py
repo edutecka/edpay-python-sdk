@@ -125,6 +125,41 @@ class TestEDPay(unittest.TestCase):
             ],
         )
 
+    def test_hosted_wallet_challenge_cancellation_is_public_and_idempotent(self):
+        class FakeClient:
+            def __init__(self):
+                self.calls = []
+
+            def request(self, *args, **kwargs):
+                self.calls.append((args, kwargs))
+                return {"data": {"challenge_id": "wpc_123", "status": "cancelled"}}
+
+        client = FakeClient()
+        resource = PublicResource(client)
+
+        resource.cancel_checkout_wallet_challenge(
+            "c" * 64, "wpc_payment", 3, idempotency_key="cancel-payment-1"
+        )
+        resource.cancel_invoice_wallet_challenge(
+            "plink_" + "d" * 32, "wpc_invoice", 2, idempotency_key="cancel-invoice-1"
+        )
+
+        self.assertEqual(
+            client.calls,
+            [
+                (("POST", f"/v1/payments/checkouts/{'c' * 64}/edpay-wallet/challenge/cancel"), {
+                    "json_data": {"challenge_id": "wpc_payment", "generation": 3},
+                    "authenticated": False,
+                    "idempotency_key": "cancel-payment-1",
+                }),
+                (("POST", f"/v1/invoices/checkouts/plink_{'d' * 32}/edpay-wallet/challenge/cancel"), {
+                    "json_data": {"challenge_id": "wpc_invoice", "generation": 2},
+                    "authenticated": False,
+                    "idempotency_key": "cancel-invoice-1",
+                }),
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

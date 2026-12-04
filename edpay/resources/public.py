@@ -1,6 +1,9 @@
 from typing import Any, Dict, Optional, TypedDict
 from urllib.parse import quote
-from edpay.wallet_types import EDPayWalletChallengeCodeConfirmationResponse
+from edpay.wallet_types import (
+    EDPayWalletChallengeCancellationResponse,
+    EDPayWalletChallengeCodeConfirmationResponse,
+)
 
 
 class EDPayPaymentMethodPricing(TypedDict, total=False):
@@ -83,6 +86,30 @@ class PublicResource:
             "POST",
             f"/v1/invoices/checkouts/{quote(invoice_link_id, safe='')}/edpay-wallet/challenge",
             json_data=payload,
+            authenticated=False,
+            idempotency_key=idempotency_key,
+        )
+
+    def cancel_checkout_wallet_challenge(
+        self, checkout_token: str, challenge_id: str, generation: int, *, idempotency_key: str
+    ) -> EDPayWalletChallengeCancellationResponse:
+        """Cancel a buyer-scoped wallet challenge for a hosted payment checkout."""
+        return self._client.request(
+            "POST",
+            f"/v1/payments/checkouts/{quote(checkout_token, safe='')}/edpay-wallet/challenge/cancel",
+            json_data={"challenge_id": challenge_id, "generation": generation},
+            authenticated=False,
+            idempotency_key=idempotency_key,
+        )
+
+    def cancel_invoice_wallet_challenge(
+        self, invoice_link_id: str, challenge_id: str, generation: int, *, idempotency_key: str
+    ) -> EDPayWalletChallengeCancellationResponse:
+        """Cancel a buyer-scoped wallet challenge for a hosted invoice checkout."""
+        return self._client.request(
+            "POST",
+            f"/v1/invoices/checkouts/{quote(invoice_link_id, safe='')}/edpay-wallet/challenge/cancel",
+            json_data={"challenge_id": challenge_id, "generation": generation},
             authenticated=False,
             idempotency_key=idempotency_key,
         )
