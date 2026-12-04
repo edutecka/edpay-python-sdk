@@ -1,3 +1,9 @@
+## 1.6.9
+
+- Add hosted EDPay Wallet device-approval as the default for account-number challenges.
+- Add buyer-scoped email-code resend helpers for payment and invoice checkout, preserving the active challenge generation.
+- Document that approval happens in the authenticated EDPay account and resend cooldown/limits are enforced by the API.
+
 ## 1.6.8
 
 - Update EDPay Wallet authorization to generation-aware email/TOTP confirmation; payment creation returns the QR challenge inline when enabled.

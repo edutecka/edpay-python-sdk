@@ -32,6 +32,10 @@ class TestEDPay(unittest.TestCase):
         self.assertEqual(created["data"]["edpay_wallet"]["qr"]["type"], "edpay-wallet-payment")
         payments.private_checkout("pay_123", "edpay_wallet", idempotency_key="wallet-qr-1")
         payments.private_checkout(
+            "pay_123", "edpay_wallet", account_number="1000000045",
+            idempotency_key="wallet-device-default-1"
+        )
+        payments.private_checkout(
             "pay_123", "edpay_wallet", account_number="12345678",
             authorization_mode="email_code", idempotency_key="wallet-account-1"
         )
@@ -40,6 +44,9 @@ class TestEDPay(unittest.TestCase):
             authorization_mode="email_code", idempotency_key="wallet-email-1"
         )
         payments.get_edpay_wallet_challenge("pay_123", "wpc_123")
+        payments.create_edpay_wallet_challenge(
+            "pay_123", account_number="1000000045", idempotency_key="wallet-create-device-1"
+        )
         payments.cancel_edpay_wallet_challenge("pay_123", "wpc_123", 2, idempotency_key="wallet-cancel-1")
 
         self.assertEqual(client.calls, [
@@ -48,8 +55,12 @@ class TestEDPay(unittest.TestCase):
                 "idempotency_key": "ORDER-10492-CREATE",
             }),
             (("POST", "/v1/payments/pay_123/private-checkout"), {
-                "json_data": {"method": "edpay_wallet"},
+                "json_data": {"method": "edpay_wallet", "authorization_mode": "totp_code"},
                 "idempotency_key": "wallet-qr-1",
+            }),
+            (("POST", "/v1/payments/pay_123/private-checkout"), {
+                "json_data": {"method": "edpay_wallet", "account_number": "1000000045", "authorization_mode": "device_approval"},
+                "idempotency_key": "wallet-device-default-1",
             }),
             (("POST", "/v1/payments/pay_123/private-checkout"), {
                 "json_data": {"method": "edpay_wallet", "account_number": "12345678", "authorization_mode": "email_code"},
@@ -60,6 +71,10 @@ class TestEDPay(unittest.TestCase):
                 "idempotency_key": "wallet-email-1",
             }),
             (("GET", "/v1/payments/pay_123/edpay-wallet-challenges/wpc_123"), {}),
+            (("POST", "/v1/payments/pay_123/edpay-wallet-challenges"), {
+                "json_data": {"authorization_mode": "device_approval", "account_number": "1000000045"},
+                "idempotency_key": "wallet-create-device-1",
+            }),
             (("DELETE", "/v1/payments/pay_123/edpay-wallet-challenges/wpc_123"), {
                 "json_data": {"generation": 2}, "idempotency_key": "wallet-cancel-1",
             }),
@@ -110,6 +125,11 @@ class TestEDPay(unittest.TestCase):
             idempotency_key="wallet-invoice-1",
             account_number="12345678",
         )
+        resource.create_checkout_wallet_challenge(
+            "c" * 64, account_number="1000000045", idempotency_key="wallet-device-approval-1"
+        )
+        resource.resend_checkout_wallet_challenge("a" * 64, "wpc_email", 2)
+        resource.resend_invoice_wallet_challenge("plink_" + "b" * 32, "wpc_invoice_email", 3)
         resource.confirm_wallet_challenge_code(
             "wpc_123", 2, "12345678", idempotency_key="wallet-confirm-1"
         )
@@ -126,6 +146,19 @@ class TestEDPay(unittest.TestCase):
                     "json_data": {"authorization_mode": "email_code", "account_number": "12345678"},
                     "authenticated": False,
                     "idempotency_key": "wallet-invoice-1",
+                }),
+                (("POST", f"/v1/payments/checkouts/{'c' * 64}/edpay-wallet/challenge"), {
+                    "json_data": {"authorization_mode": "device_approval", "account_number": "1000000045"},
+                    "authenticated": False,
+                    "idempotency_key": "wallet-device-approval-1",
+                }),
+                (("POST", f"/v1/payments/checkouts/{'a' * 64}/edpay-wallet/challenge/resend"), {
+                    "json_data": {"challenge_id": "wpc_email", "generation": 2},
+                    "authenticated": False,
+                }),
+                (("POST", f"/v1/invoices/checkouts/plink_{'b' * 32}/edpay-wallet/challenge/resend"), {
+                    "json_data": {"challenge_id": "wpc_invoice_email", "generation": 3},
+                    "authenticated": False,
                 }),
                 (("POST", "/v1/payments/edpay-wallet/confirm-code"), {
                     "json_data": {"challenge_id": "wpc_123", "generation": 2, "confirmation_code": "12345678"},

@@ -23,16 +23,38 @@ class PaymentsResource:
 
     def private_checkout(self, payment_id: str, method: str, phone: Optional[str] = None,
                          channel: Optional[Dict[str, Any]] = None, *, account_number: Optional[str] = None,
-                         authorization_mode: Optional[Literal["email_code", "totp_code"]] = None,
+                         authorization_mode: Optional[Literal["device_approval", "email_code", "totp_code"]] = None,
                          idempotency_key: str) -> Dict[str, Any]:
         payload: Dict[str, Any] = {"method": method}
-        if method == "edpay_wallet" and account_number is not None and authorization_mode != "email_code":
-            raise ValueError("EDPay Wallet account-number confirmation requires email_code.")
+        if method == "edpay_wallet" and account_number is not None and authorization_mode not in (None, "device_approval", "email_code"):
+            raise ValueError("EDPay Wallet account-number confirmation requires device_approval or email_code.")
         if phone is not None: payload["phone"] = phone
         if channel is not None: payload["channel"] = channel
         if account_number is not None: payload["account_number"] = account_number
-        if authorization_mode is not None: payload["authorization_mode"] = authorization_mode
+        if method == "edpay_wallet":
+            payload["authorization_mode"] = authorization_mode or ("totp_code" if account_number is None else "device_approval")
+        elif authorization_mode is not None:
+            payload["authorization_mode"] = authorization_mode
         return self._client.request("POST", f"/v1/payments/{quote(payment_id, safe='')}/private-checkout", json_data=payload, idempotency_key=idempotency_key)
+
+    def create_edpay_wallet_challenge(
+        self, payment_id: str, *, idempotency_key: str,
+        account_number: Optional[str] = None,
+        authorization_mode: Optional[Literal["device_approval", "email_code", "totp_code"]] = None,
+    ) -> EDPayWalletChallengeResponse:
+        """Start device approval (default for an account), email confirmation, or QR."""
+        mode = authorization_mode or ("totp_code" if account_number is None else "device_approval")
+        if mode in ("device_approval", "email_code") and account_number is None:
+            raise ValueError("EDPay account confirmation requires an account number.")
+        if mode == "totp_code" and account_number is not None:
+            raise ValueError("QR confirmation must omit the account number.")
+        payload: Dict[str, Any] = {"authorization_mode": mode}
+        if account_number is not None:
+            payload["account_number"] = account_number
+        return self._client.request(
+            "POST", f"/v1/payments/{quote(payment_id, safe='')}/edpay-wallet-challenges",
+            json_data=payload, idempotency_key=idempotency_key,
+        )
 
     def cancel_edpay_wallet_challenge(self, payment_id: str, challenge_id: str, generation: int,
                                       *, idempotency_key: str) -> EDPayWalletChallengeCancellationResponse:

@@ -13,7 +13,7 @@ class EDPayWalletChallenge(TypedDict, total=False):
     challenge_id: str
     payment_id: str
     generation: int
-    authorization_mode: Literal["totp_code", "email_code"]
+    authorization_mode: Literal["device_approval", "totp_code", "email_code"]
     status: str
     payment_status: str
     expires_at: str
@@ -45,6 +45,14 @@ class EDPayWalletChallengeCancellation(TypedDict):
 
 class EDPayWalletChallengeCancellationResponse(TypedDict):
     data: EDPayWalletChallengeCancellation
+
+
+class EDPayWalletChallengeResendResponse(TypedDict):
+    challenge_id: str
+    generation: int
+    sent: Literal[True]
+    expires_in_seconds: int
+    resend_available_in_seconds: int
 
 
 class EDPayWalletChallengeCodeConfirmationResponse(TypedDict, total=False):

@@ -29,11 +29,12 @@ from edpay.wallet_types import (
     EDPayWalletChallengeCancellationResponse,
     EDPayWalletChallengeCodeConfirmationResponse,
     EDPayWalletChallengeResponse,
+    EDPayWalletChallengeResendResponse,
     EDPayWalletPaymentCreateResponse,
     EDPayWalletQrMetadata,
 )
 
-__version__ = "1.6.8"
+__version__ = "1.6.9"
 __all__ = [
     "EDPayClient",
     "EDPayException",
@@ -58,6 +59,7 @@ __all__ = [
     "EDPayWalletChallengeCancellationResponse",
     "EDPayWalletChallengeCodeConfirmationResponse",
     "EDPayWalletChallengeResponse",
+    "EDPayWalletChallengeResendResponse",
     "EDPayWalletPaymentCreateResponse",
     "EDPayWalletQrMetadata",
 ]
